@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Globe,
   Loader2,
   Search,
+  ShieldCheck,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -18,11 +21,11 @@ const QUICK_TEST_COMPANIES = [
 ];
 
 const PIPELINE_STEPS = [
-  'Planning targeted search queries...',
-  'Searching live web sources (Tavily)...',
-  'Extracting & classifying B2B/B2C evidence...',
-  'Running hallucination guard & URL verification...',
-  'Generating tailored meeting prep...',
+  { node: 'plan_queries', label: 'Planning targeted search queries...' },
+  { node: 'web_search', label: 'Searching live web sources (Tavily)...' },
+  { node: 'extract_and_classify', label: 'Extracting & classifying B2B/B2C evidence...' },
+  { node: 'verify_and_guard', label: 'Running hallucination guard & URL verification...' },
+  { node: 'generate_meeting_prep', label: 'Generating tailored meeting prep...' },
 ];
 
 const SAMPLE_CSV_CONTENT = [
@@ -40,8 +43,8 @@ function ResearchProgressIndicator() {
 
   useEffect(() => {
     const stepTimer = setInterval(() => {
-      setStepIndex((prev) => (prev + 1) % PIPELINE_STEPS.length);
-    }, 2800);
+      setStepIndex((prev) => (prev < PIPELINE_STEPS.length - 1 ? prev + 1 : prev));
+    }, 2600);
 
     const clockTimer = setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
@@ -57,33 +60,56 @@ function ResearchProgressIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="mt-5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] p-4"
+      className="mt-5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/70 p-4"
     >
-      <div className="flex items-center gap-3">
-        <Loader2
-          className="h-5 w-5 shrink-0 animate-spin text-[#2563EB]"
-          aria-hidden="true"
-        />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-[#1E3A8A]">
-            {PIPELINE_STEPS[stepIndex]}
-          </p>
-          <p className="mt-0.5 text-xs text-[#3B82F6]">
-            Step {stepIndex + 1} of {PIPELINE_STEPS.length} · Elapsed {elapsedSeconds}s
-            {elapsedSeconds >= 12 ? ' (Initial cold starts can take ~45s)' : ''}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Loader2
+            className="h-4 w-4 shrink-0 animate-spin text-[#2563EB]"
+            aria-hidden="true"
+          />
+          <p className="truncate text-sm font-semibold text-[#1E3A8A]">
+            {PIPELINE_STEPS[stepIndex].label}
           </p>
         </div>
+        <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 font-mono text-xs font-medium text-[#2563EB] border border-[#BFDBFE]">
+          {elapsedSeconds}s
+        </span>
       </div>
-      <div className="mt-3 grid grid-cols-5 gap-1.5">
-        {PIPELINE_STEPS.map((label, idx) => (
-          <div
-            key={label}
-            className={`h-1.5 rounded-full transition-colors ${
-              idx <= stepIndex ? 'bg-[#2563EB]' : 'bg-[#BFDBFE]'
-            }`}
-          />
-        ))}
-      </div>
+
+      <ol className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-5">
+        {PIPELINE_STEPS.map((step, idx) => {
+          const isDone = idx < stepIndex;
+          const isCurrent = idx === stepIndex;
+          return (
+            <li
+              key={step.node}
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                isDone
+                  ? 'border-[#BBF7D0] bg-[#DCFCE7] text-[#166534]'
+                  : isCurrent
+                    ? 'border-[#93C5FD] bg-white font-semibold text-[#1E40AF] shadow-2xs'
+                    : 'border-[#E2E8F0] bg-white/60 text-[#64748B]'
+              }`}
+            >
+              {isDone ? (
+                <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : isCurrent ? (
+                <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#CBD5E1]" />
+              )}
+              <span className="truncate font-mono text-[11px]">{step.node}</span>
+            </li>
+          );
+        })}
+      </ol>
+
+      {elapsedSeconds >= 12 && (
+        <p className="mt-2.5 text-xs text-[#1D4ED8]">
+          Live search + LLM synthesis in progress (free-tier cold starts may take ~45s).
+        </p>
+      )}
     </div>
   );
 }
@@ -155,13 +181,43 @@ export function ResearchInputView({
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-[#0F172A]">
-          Company Research & Qualification
-        </h1>
-        <p className="mt-1 text-sm text-[#475569]">
-          Search live web sources to classify B2B/B2C fit, verify evidence with URLs, and generate tailored FuelON Bharat sales prep.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-xs font-semibold text-[#1E40AF]">
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            <span>Autonomous Sales Qualification Agent</span>
+          </span>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#0F172A]">
+            Company Research & Qualification
+          </h1>
+          <p className="mt-1 text-sm text-[#475569]">
+            Live web intelligence with B2B/B2C evidence, URL-verified citations, and FuelON Bharat meeting prep.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        <div className="flex items-center gap-2.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5">
+          <Globe className="h-4 w-4 shrink-0 text-[#2563EB]" aria-hidden="true" />
+          <div>
+            <p className="text-xs font-semibold text-[#0F172A]">Live Web Search</p>
+            <p className="text-[11px] text-[#64748B]">Tavily + DuckDuckGo fallback</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
+          <div>
+            <p className="text-xs font-semibold text-[#0F172A]">Zero Hallucination Guard</p>
+            <p className="text-[11px] text-[#64748B]">URL whitelist + Verified tags</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 py-2.5">
+          <FileSpreadsheet className="h-4 w-4 shrink-0 text-[#0F172A]" aria-hidden="true" />
+          <div>
+            <p className="text-xs font-semibold text-[#0F172A]">Batch & Multi-Export</p>
+            <p className="text-[11px] text-[#64748B]">CSV batch (5) · PDF / CSV / JSON</p>
+          </div>
+        </div>
       </div>
 
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-6 shadow-xs">

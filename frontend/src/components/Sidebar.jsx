@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Building2, Search, Trash2, X } from 'lucide-react';
+import { Building2, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { BusinessModelBadge } from './ConfidenceBadge';
 
 function formatRelativeTime(isoString) {
@@ -123,7 +123,7 @@ export function Sidebar({
                     }}
                     className={`w-full rounded-lg border px-2.5 py-2 pr-8 text-left transition ${
                       isActive
-                        ? 'border-[#BFDBFE] bg-[#EFF6FF]'
+                        ? 'border-[#BFDBFE] border-l-[3px] border-l-[#2563EB] bg-[#EFF6FF]'
                         : 'border-transparent hover:border-[#E2E8F0] hover:bg-[#F8FAFC]'
                     }`}
                   >
@@ -153,6 +153,16 @@ export function Sidebar({
             })}
           </ul>
         )}
+      </div>
+
+      <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
+        <div className="flex items-center gap-2 text-xs text-[#475569]">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-[#0F172A]">Hallucination Guard On</p>
+            <p className="truncate text-[11px] text-[#64748B]">5-node LangGraph · URL Whitelist</p>
+          </div>
+        </div>
       </div>
     </div>
   );

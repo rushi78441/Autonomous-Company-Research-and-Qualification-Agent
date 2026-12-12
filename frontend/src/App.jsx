@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Menu, MessageSquare, Plus } from 'lucide-react';
+import { CheckCircle2, Menu, MessageSquare, Plus } from 'lucide-react';
 import {
   checkHealth,
   deleteBriefItem,
@@ -32,6 +32,14 @@ export function App() {
 
   const [backendOnline, setBackendOnline] = useState(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+
+  function showToast(message) {
+    setToastMessage(message);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === message ? '' : prev));
+    }, 2600);
+  }
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -106,6 +114,7 @@ export function App() {
         setActiveBrief(null);
         setActiveView('research');
       }
+      showToast('Removed brief from history');
     } catch {
       // Ignore deletion error
     }
@@ -150,6 +159,7 @@ export function App() {
       await sendBriefToWhatsApp(briefId, toNumber);
       await refreshMessages();
       setActiveView('whatsapp');
+      showToast(`Sent brief summary to WhatsApp Simulator (${toNumber})`);
     } finally {
       setSendingWhatsApp(false);
     }
@@ -220,6 +230,11 @@ export function App() {
           </div>
 
           <div className="hidden items-center gap-2 sm:flex">
+            {activeView === 'brief' && activeBrief && (
+              <span className="max-w-[200px] truncate text-xs font-medium text-[#64748B]">
+                Brief · {activeBrief.company_name}
+              </span>
+            )}
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                 backendOnline === true
@@ -282,6 +297,17 @@ export function App() {
             />
           )}
         </main>
+
+        {toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#0F172A] px-3.5 py-2.5 text-xs font-medium text-white shadow-lg"
+          >
+            <CheckCircle2 className="h-4 w-4 text-[#4ADE80]" aria-hidden="true" />
+            <span>{toastMessage}</span>
+          </div>
+        )}
       </div>
     </div>
   );

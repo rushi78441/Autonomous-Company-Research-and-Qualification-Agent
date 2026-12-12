@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Code2, ExternalLink, Loader2, Send } from 'lucide-react';
+import { CheckCheck, Code2, ExternalLink, Loader2, Send } from 'lucide-react';
+
+const SIMULATOR_QUICK_PROMPTS = ['Razorpay', 'Porter', 'Zomato'];
 
 function renderFormattedLine(line, lineIndex) {
   const parts = line.split(/(\*[^*]+\*)/g);
@@ -174,6 +176,11 @@ export function WhatsAppSimulatorView({
                       : 'rounded-tl-none bg-white'
                   }`}
                 >
+                  {msg.phone && (
+                    <p className="mb-1 font-mono text-[10px] font-medium text-[#475569]">
+                      {isOutbound ? `To: ${msg.phone}` : `From: ${msg.phone}`}
+                    </p>
+                  )}
                   <WhatsAppText text={msg.message} />
 
                   <div className="mt-1.5 flex items-center justify-end gap-2 text-[10px] text-[#64748B]">
@@ -188,6 +195,9 @@ export function WhatsAppSimulatorView({
                       </button>
                     )}
                     <span>{formatTime(msg.timestamp)}</span>
+                    {isOutbound && (
+                      <CheckCheck className="h-3.5 w-3.5 text-[#2563EB]" aria-hidden="true" />
+                    )}
                   </div>
                 </div>
 
@@ -242,6 +252,22 @@ export function WhatsAppSimulatorView({
             {error}
           </div>
         )}
+
+        {/* Quick Prompt Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#E2E8F0] bg-white px-3 py-2">
+          <span className="text-[11px] font-medium text-[#64748B]">Try:</span>
+          {SIMULATOR_QUICK_PROMPTS.map((company) => (
+            <button
+              key={company}
+              type="button"
+              disabled={submitting}
+              onClick={() => setCompanyInput(company)}
+              className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-[#334155] transition hover:border-[#075E54] hover:text-[#075E54] disabled:opacity-50"
+            >
+              {company}
+            </button>
+          ))}
+        </div>
 
         {/* Bottom Chat Input */}
         <form

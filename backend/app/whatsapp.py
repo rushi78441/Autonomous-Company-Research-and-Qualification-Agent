@@ -64,7 +64,7 @@ async def send_whatsapp_message(to_number: str, message_text: str) -> dict[str, 
     timestamp = datetime.now(timezone.utc).isoformat()
     mode: Literal["simulator", "webhook"] = "simulator"
 
-    if webhook_url:
+    if webhook_url.startswith("http"):
         mode = "webhook"
         headers = {"Content-Type": "application/json"}
         if token:
