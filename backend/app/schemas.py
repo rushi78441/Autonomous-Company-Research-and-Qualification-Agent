@@ -159,13 +159,18 @@ class MeetingPrep(BaseModel):
     )
 
 
-class CompanyBriefExtraction(BaseModel):
-    """Schema passed directly to LLM structured output for grounded brief synthesis."""
+class ExtractedProfile(BaseModel):
+    """Structured company classification and profile extracted from live search sources."""
 
     company_name: str = Field(..., description="Canonical company name.")
     website_url: Optional[str] = Field(default=None, description="Official website URL if found.")
     classification: ClassificationInfo
     profile: CompanyProfile
+
+
+class CompanyBriefExtraction(ExtractedProfile):
+    """Combined extraction schema including meeting prep."""
+
     meeting_prep: MeetingPrep
 
 
