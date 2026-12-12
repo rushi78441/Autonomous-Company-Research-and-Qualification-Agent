@@ -218,11 +218,14 @@ class BriefHistoryItem(BaseModel):
     created_at: str
 
 
-class WhatsAppSendRequest(BaseModel):
-    """Request to send a saved brief summary to a WhatsApp number."""
+class WhatsAppSendBody(BaseModel):
+    """Request body for sending a saved brief summary to a WhatsApp number."""
 
-    brief_id: str
     phone_number: str = Field(..., min_length=6, max_length=30)
+    simulate: bool = Field(
+        default=False,
+        description="If true, return the exact Meta Cloud API payload without sending.",
+    )
 
 
 class WhatsAppSimulateRequest(BaseModel):
@@ -230,6 +233,7 @@ class WhatsAppSimulateRequest(BaseModel):
 
     from_number: str = Field(default="+919999999999")
     message: str = Field(..., min_length=1, max_length=500)
+    simulate: bool = Field(default=True)
 
 
 class WhatsAppActionResponse(BaseModel):

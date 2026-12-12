@@ -8,10 +8,12 @@ Workflow:
 
 from __future__ import annotations
 
+import logging
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
-from typing import Any, Literal, Optional, TypedDict
+from typing import Any, Literal, Optional, TypedDict, TypeVar
 from urllib.parse import urlparse
 
 from ddgs import DDGS
@@ -19,7 +21,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_groq import ChatGroq
 from langgraph.graph import END, StateGraph
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 from tavily import TavilyClient
 
 from app.schemas import (
@@ -33,6 +35,13 @@ from app.schemas import (
     ExtractedProfile,
     MeetingPrep,
 )
+
+logger = logging.getLogger(__name__)
+T = TypeVar("T", bound=BaseModel)
+
+
+class LLMRateLimitError(RuntimeError):
+    """Raised when free-tier LLM rate limits or timeouts persist after retry."""
 
 
 class AgentState(TypedDict):
@@ -99,14 +108,71 @@ def _get_llm() -> Any:
     )
 
 
+def _get_fallback_llm(primary: Any) -> Any:
+    """Return an alternate configured LLM provider if both Gemini and Groq keys exist."""
+    google_key = os.getenv("GOOGLE_API_KEY", "").strip()
+    groq_key = os.getenv("GROQ_API_KEY", "").strip()
+
+    if isinstance(primary, ChatGoogleGenerativeAI) and groq_key:
+        return ChatGroq(
+            model="llama-3.3-70b-versatile",
+            temperature=0,
+            api_key=SecretStr(groq_key),
+        )
+    if isinstance(primary, ChatGroq) and google_key:
+        return ChatGoogleGenerativeAI(
+            model="gemini-2.5-flash",
+            temperature=0,
+            google_api_key=google_key,
+        )
+    return None
+
+
+def _is_rate_limit_or_timeout(exc: Exception) -> bool:
+    """Detect free-tier HTTP 429, quota exhaustion, or transient timeout errors."""
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in ("429", "rate limit", "rate_limit", "resourceexhausted", "quota", "timeout", "timed out")
+    )
+
+
+def _invoke_structured_with_retry(schema: type[T], messages: list[Any]) -> T:
+    """Invoke structured LLM output with retry and automatic free-tier provider fallback."""
+    primary = _get_llm()
+    try:
+        return primary.with_structured_output(schema).invoke(messages)
+    except Exception as exc:
+        if not _is_rate_limit_or_timeout(exc):
+            raise
+        logger.warning("Primary LLM hit rate limit or timeout (%s); retrying.", exc)
+
+        fallback = _get_fallback_llm(primary)
+        if fallback is not None:
+            try:
+                return fallback.with_structured_output(schema).invoke(messages)
+            except Exception as fb_exc:
+                logger.warning("Fallback LLM failed (%s).", fb_exc)
+
+        time.sleep(1.5)
+        try:
+            return primary.with_structured_output(schema).invoke(messages)
+        except Exception as retry_exc:
+            if _is_rate_limit_or_timeout(retry_exc):
+                raise LLMRateLimitError(
+                    "LLM rate limit or timeout exceeded; please retry shortly."
+                ) from retry_exc
+            raise
+
+
 def _search_single_query(query: str, max_results: int = 3) -> list[dict[str, str]]:
-    """Run one search query via Tavily, falling back to DuckDuckGo if Tavily is unavailable."""
+    """Run one search query via Tavily (12s timeout), falling back to DuckDuckGo."""
     tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
     hits: list[dict[str, str]] = []
 
     if tavily_key:
         try:
-            client = TavilyClient(api_key=tavily_key)
+            client = TavilyClient(api_key=tavily_key, timeout=12)
             response = client.search(query=query, max_results=max_results, search_depth="basic")
             for item in response.get("results", []):
                 url = (item.get("url") or "").strip()
@@ -120,11 +186,13 @@ def _search_single_query(query: str, max_results: int = 3) -> list[dict[str, str
                     )
             if hits:
                 return hits
-        except Exception:
-            pass
+        except TimeoutError as exc:
+            logger.warning("Tavily search timed out for query %r: %s", query, exc)
+        except Exception as exc:
+            logger.warning("Tavily search failed for query %r: %s", query, exc)
 
     try:
-        with DDGS() as ddgs:
+        with DDGS(timeout=10) as ddgs:
             for item in ddgs.text(query, max_results=max_results):
                 url = (item.get("href") or item.get("url") or "").strip()
                 if url:
@@ -135,7 +203,8 @@ def _search_single_query(query: str, max_results: int = 3) -> list[dict[str, str
                             "content": (item.get("body") or item.get("snippet") or "").strip()[:800],
                         }
                     )
-    except Exception:
+    except Exception as exc:
+        logger.warning("DuckDuckGo fallback search failed for query %r: %s", query, exc)
         return []
 
     return hits
@@ -224,8 +293,8 @@ def extract_and_classify(state: AgentState) -> dict[str, Any]:
         for idx, src in enumerate(sources[:15])
     )
 
-    llm = _get_llm().with_structured_output(ExtractedProfile)
-    extracted: ExtractedProfile = llm.invoke(
+    extracted: ExtractedProfile = _invoke_structured_with_retry(
+        ExtractedProfile,
         [
             SystemMessage(content=EXTRACT_SYSTEM_PROMPT),
             HumanMessage(
@@ -235,7 +304,7 @@ def extract_and_classify(state: AgentState) -> dict[str, Any]:
                     "Extract the structured classification and company profile strictly from these sources."
                 )
             ),
-        ]
+        ],
     )
     return {"extracted_profile": extracted}
 
@@ -364,8 +433,8 @@ def generate_meeting_prep(state: AgentState) -> dict[str, Any]:
         if src.get("url")
     ]
 
-    llm = _get_llm().with_structured_output(MeetingPrep)
-    meeting_prep: MeetingPrep = llm.invoke(
+    meeting_prep: MeetingPrep = _invoke_structured_with_retry(
+        MeetingPrep,
         [
             SystemMessage(content=MEETING_PREP_SYSTEM_PROMPT),
             HumanMessage(
@@ -381,7 +450,7 @@ def generate_meeting_prep(state: AgentState) -> dict[str, Any]:
                     "Generate 3 tailored discovery questions and 2 likely objections with suggested responses."
                 )
             ),
-        ]
+        ],
     )
 
     final_brief = CompanyBrief(
@@ -400,7 +469,7 @@ def generate_meeting_prep(state: AgentState) -> dict[str, Any]:
     return {"final_brief": final_brief}
 
 
-def build_research_workflow():
+def build_research_workflow() -> Any:
     """Compile the 5-node LangGraph StateGraph with 1 conditional retry loop."""
     workflow = StateGraph(AgentState)
 
