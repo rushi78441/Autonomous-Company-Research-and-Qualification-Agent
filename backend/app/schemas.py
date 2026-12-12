@@ -61,9 +61,9 @@ class CitedFact(BaseModel):
 class ClassificationInfo(BaseModel):
     """B2B / B2C / Both classification backed by concrete web evidence."""
 
-    business_model: BusinessModelType = Field(
+    business_model: Literal["B2B", "B2C", "Both", "Unknown", "Not found"] = Field(
         ...,
-        description="Classified business model: B2B, B2C, Both, or Unknown.",
+        description="Classified business model: B2B, B2C, Both, or Unknown (never use Not found).",
     )
     confidence: ConfidenceTag = Field(..., description="Overall confidence in the classification.")
     rationale: str = Field(
@@ -74,6 +74,12 @@ class ClassificationInfo(BaseModel):
         default_factory=list,
         description="Concrete evidence items supporting the B2B/B2C classification.",
     )
+
+    @model_validator(mode="after")
+    def _normalize_business_model(self) -> "ClassificationInfo":
+        if self.business_model == "Not found":
+            self.business_model = "Unknown"
+        return self
 
 
 class CompetitorInfo(BaseModel):

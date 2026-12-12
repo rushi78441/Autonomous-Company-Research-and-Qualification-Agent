@@ -8,6 +8,7 @@ Workflow:
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -60,7 +61,7 @@ EXTRACT_SYSTEM_PROMPT = """You are a B2B sales research analyst for FuelON Bhara
 Extract a structured company classification and profile strictly from the provided live web search snippets.
 
 STRICT RULES:
-1. Classify `classification.business_model` as "B2B", "B2C", "Both", or "Unknown" using explicit pricing, product page, or client-type evidence.
+1. Classify `classification.business_model` strictly as "B2B", "B2C", "Both", or "Unknown" (use "Unknown" when evidence is missing—never "Not found" for `business_model`). Using explicit pricing, product page, or client-type evidence.
 2. Tag every fact with `confidence`:
    - "Verified": explicitly stated in a retrieved snippet.
    - "Inferred": logically deduced from retrieved snippets (still attach the supporting `source_url`).
@@ -133,12 +134,35 @@ def _is_rate_limit_or_timeout(exc: Exception) -> bool:
     )
 
 
+def _is_tool_schema_error(exc: Exception) -> bool:
+    """Detect Groq/OpenAI tool_use_failed schema validation 400 errors."""
+    msg = str(exc).lower()
+    return "tool_use_failed" in msg or "did not match schema" in msg
+
+
 def _invoke_structured_with_retry(schema: type[T], messages: list[Any]) -> T:
-    """Invoke structured LLM output with retry and automatic free-tier provider fallback."""
+    """Invoke structured LLM output with tool-schema fallback and rate-limit retry."""
     primary = _get_llm()
     try:
         return primary.with_structured_output(schema).invoke(messages)
     except Exception as exc:
+        if _is_tool_schema_error(exc):
+            logger.warning("Primary LLM tool-call schema validation failed (%s); retrying in json_mode.", exc)
+            json_messages = [
+                SystemMessage(
+                    content=(
+                        "Respond strictly with valid JSON matching this JSON schema:\n"
+                        f"{json.dumps(schema.model_json_schema())}"
+                    )
+                ),
+                *messages,
+            ]
+            try:
+                return primary.with_structured_output(schema, method="json_mode").invoke(json_messages)
+            except TypeError:
+                # Providers like ChatGoogleGenerativeAI do not accept method="json_mode".
+                return primary.with_structured_output(schema).invoke(json_messages)
+
         if not _is_rate_limit_or_timeout(exc):
             raise
         logger.warning("Primary LLM hit rate limit or timeout (%s); retrying.", exc)
