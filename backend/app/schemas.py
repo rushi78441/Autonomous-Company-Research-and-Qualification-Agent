@@ -11,7 +11,7 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
 ConfidenceTag = Literal["Verified", "Inferred", "Not found"]
-BusinessModelType = Literal["B2B", "B2C", "Both", "Unknown"]
+BusinessModelType = Literal["B2B", "B2C", "Both", "Unknown", "Not found"]
 
 _NOT_FOUND_VALUES = {"", "not found", "n/a", "na", "none", "unknown"}
 
