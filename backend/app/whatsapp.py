@@ -1,56 +1,52 @@
-"""Meta WhatsApp Cloud API sender and webhook / simulator helpers."""
+"""Meta-compatible WhatsApp Cloud API v21.0 sender and webhook simulator."""
 
 from __future__ import annotations
 
+import logging
 import os
+from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
 import httpx
 
 from app.schemas import CompanyBrief
 
+logger = logging.getLogger(__name__)
+
 
 def format_brief_for_whatsapp(brief: CompanyBrief) -> str:
-    """Format a CompanyBrief into concise WhatsApp sales talking points."""
+    """Format a CompanyBrief using WhatsApp markdown with key sales talking points."""
+    top_evidence = (
+        brief.classification.evidence[0].value
+        if brief.classification.evidence
+        else brief.classification.rationale
+    )
+    overview = brief.profile.summary.value.splitlines()[0].strip()
+
     lines = [
-        f"*FuelON Bharat Brief: {brief.company_name}*",
-        f"Model: *{brief.classification.business_model}* ({brief.classification.confidence})",
-        f"Overview: {brief.profile.summary.value}",
-        f"Size: {brief.profile.size.value} | Locations: {brief.profile.locations.value}",
+        f"*{brief.company_name}*",
+        f"• *Model:* {brief.classification.business_model} ({brief.classification.confidence}) — {top_evidence}",
+        f"• *Overview:* {overview}",
     ]
-
-    if brief.profile.competitors:
-        competitors = ", ".join(comp.name for comp in brief.profile.competitors[:3])
-        lines.append(f"Competitors: {competitors}")
-
-    if brief.profile.decision_makers:
-        contacts = ", ".join(f"{dm.name} ({dm.role})" for dm in brief.profile.decision_makers[:3])
-        lines.append(f"Decision-Makers: {contacts}")
-    else:
-        lines.append("Decision-Makers: Not found")
 
     if brief.meeting_prep.discovery_questions:
         lines.append("")
         lines.append("*Discovery Questions:*")
         for idx, dq in enumerate(brief.meeting_prep.discovery_questions[:3], start=1):
-            lines.append(f"{idx}. {dq.question}")
+            lines.append(f"• {idx}. {dq.question}")
 
     if brief.meeting_prep.objections:
         lines.append("")
-        lines.append("*Key Objection & Response:*")
-        top_obj = brief.meeting_prep.objections[0]
-        lines.append(f"- Objection: {top_obj.objection}")
-        lines.append(f"- Counter: {top_obj.suggested_response}")
-
-    if brief.sources:
-        lines.append("")
-        lines.append(f"Source: {brief.sources[0].source_url}")
+        lines.append("*Objections & Suggested Responses:*")
+        for idx, obj in enumerate(brief.meeting_prep.objections[:2], start=1):
+            lines.append(f"• *Obj {idx}:* {obj.objection}")
+            lines.append(f"  *Resp:* {obj.suggested_response}")
 
     return "\n".join(lines)
 
 
-def build_cloud_api_payload(to_number: str, message_text: str) -> dict[str, Any]:
-    """Build the exact Meta WhatsApp Cloud API text message JSON payload."""
+def build_meta_payload(to_number: str, message_text: str) -> dict[str, Any]:
+    """Build the exact Meta WhatsApp Cloud API v21.0 outbound text message JSON payload."""
     cleaned_number = to_number.strip().lstrip("+").replace(" ", "")
     return {
         "messaging_product": "whatsapp",
@@ -60,39 +56,35 @@ def build_cloud_api_payload(to_number: str, message_text: str) -> dict[str, Any]
     }
 
 
-async def send_whatsapp_message(
-    to_number: str,
-    message_text: str,
-    simulate: bool = False,
-) -> tuple[Literal["cloud_api", "simulator"], dict[str, Any]]:
-    """Send a message via Meta WhatsApp Cloud API, or return simulated payload."""
-    payload = build_cloud_api_payload(to_number, message_text)
+async def send_whatsapp_message(to_number: str, message_text: str) -> dict[str, Any]:
+    """Send via WHATSAPP_WEBHOOK_URL if configured, else run in pure simulator mode."""
+    payload = build_meta_payload(to_number, message_text)
+    webhook_url = os.getenv("WHATSAPP_WEBHOOK_URL", "").strip()
     token = os.getenv("WHATSAPP_TOKEN", "").strip()
-    phone_number_id = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    timestamp = datetime.now(timezone.utc).isoformat()
+    mode: Literal["simulator", "webhook"] = "simulator"
 
-    if simulate or not token or not phone_number_id:
-        reason = (
-            "Requested simulate=true."
-            if simulate
-            else "WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID not configured."
-        )
-        return "simulator", {
-            "simulated": True,
-            "reason": reason,
-            "endpoint": f"https://graph.facebook.com/v21.0/{phone_number_id or '<PHONE_NUMBER_ID>'}/messages",
-            "payload": payload,
-        }
+    if webhook_url:
+        mode = "webhook"
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
 
-    url = f"https://graph.facebook.com/v21.0/{phone_number_id}/messages"
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                response = await client.post(webhook_url, headers=headers, json=payload)
+                response.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.warning("WhatsApp webhook POST to %s failed: %s", webhook_url, exc)
+
+    return {
+        "direction": "outbound",
+        "mode": mode,
+        "to": to_number,
+        "message": message_text,
+        "timestamp": timestamp,
+        "meta_payload": payload,
     }
-
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.post(url, headers=headers, json=payload)
-        response.raise_for_status()
-        return "cloud_api", response.json()
 
 
 def verify_webhook_challenge(
@@ -101,32 +93,38 @@ def verify_webhook_challenge(
     challenge: Optional[str],
 ) -> Optional[str]:
     """Validate Meta WhatsApp Cloud API GET webhook verification challenge."""
-    expected_token = os.getenv("WHATSAPP_VERIFY_TOKEN", "fuelon-verify-token").strip()
+    expected_token = os.getenv("WHATSAPP_VERIFY_TOKEN", "fuelon_verify_123").strip()
     if mode == "subscribe" and token == expected_token and challenge is not None:
         return challenge
     return None
 
 
-def extract_incoming_message(payload: dict[str, Any]) -> tuple[Optional[str], Optional[str], bool]:
-    """Extract (sender, message_text, simulate) from either simulator or Meta webhook payload."""
-    # 1. Built-in frontend simulator JSON shape: {"from_number": "...", "message": "...", "simulate": true}
-    if "message" in payload:
-        msg_text = str(payload.get("message") or "").strip()
-        sender = str(payload.get("from_number") or "+919999999999").strip()
-        simulate = bool(payload.get("simulate", True))
-        return (sender or None), (msg_text or None), simulate
-
-    # 2. Official Meta WhatsApp Cloud API webhook payload
+def extract_incoming_message(payload: dict[str, Any]) -> tuple[Optional[str], Optional[str]]:
+    """Extract (sender, company_name) from Meta webhook JSON or simulator payload."""
+    # 1. Official Meta WhatsApp Cloud API incoming webhook structure
     try:
         entries = payload.get("entry", [])
         changes = entries[0].get("changes", [])
         value = changes[0].get("value", {})
         messages = value.get("messages", [])
-        if not messages:
-            return None, None, False
-        msg = messages[0]
-        sender = msg.get("from")
-        text_body = msg.get("text", {}).get("body")
-        return (sender.strip() if sender else None), (text_body.strip() if text_body else None), False
+        if messages:
+            msg = messages[0]
+            sender = str(msg.get("from") or "").strip() or None
+            body = str(msg.get("text", {}).get("body") or "").strip() or None
+            if sender and body:
+                return sender, body
     except (IndexError, KeyError, TypeError, AttributeError):
-        return None, None, False
+        pass
+
+    # 2. Simple simulator payload fallback: {"from": "919876543210", "company_name": "Razorpay"}
+    sender = str(payload.get("from") or payload.get("from_number") or "").strip() or None
+    company = (
+        str(
+            payload.get("company_name")
+            or payload.get("message")
+            or payload.get("company")
+            or ""
+        ).strip()
+        or None
+    )
+    return sender, company

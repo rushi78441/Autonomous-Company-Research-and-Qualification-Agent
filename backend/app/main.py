@@ -10,7 +10,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal, Optional
 
-import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -18,7 +17,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 
 from app.agent import LLMRateLimitError, run_company_research
-from app.database import delete_brief, get_brief, init_db, list_briefs, save_brief
+from app.database import (
+    delete_brief,
+    get_brief,
+    init_db,
+    list_briefs,
+    list_whatsapp_messages,
+    save_brief,
+    save_whatsapp_message,
+)
 from app.exporter import export_brief_csv, export_brief_json, export_brief_pdf
 from app.schemas import (
     BatchItemResult,
@@ -26,8 +33,10 @@ from app.schemas import (
     BriefHistoryItem,
     CompanyBrief,
     ResearchRequest,
-    WhatsAppActionResponse,
+    WhatsAppMessageRecord,
     WhatsAppSendBody,
+    WhatsAppSendResponse,
+    WhatsAppWebhookResponse,
 )
 from app.whatsapp import (
     extract_incoming_message,
@@ -199,42 +208,28 @@ def export_saved_brief(
     )
 
 
-@app.post("/api/whatsapp/send/{brief_id}", response_model=WhatsAppActionResponse)
+@app.post("/api/whatsapp/send/{brief_id}", response_model=WhatsAppSendResponse)
 async def send_brief_to_whatsapp(
     brief_id: str,
     payload: WhatsAppSendBody,
-    simulate: bool = Query(default=False, description="Force simulator mode without calling Meta API."),
-) -> WhatsAppActionResponse:
-    """Format a saved brief into WhatsApp talking points and send via Cloud API or simulator."""
+) -> WhatsAppSendResponse:
+    """Format a saved brief, send via webhook/simulator, log to SQLite, and return result."""
     brief = get_brief(brief_id)
     if brief is None:
         raise HTTPException(status_code=404, detail="Brief not found.")
 
     message_text = format_brief_for_whatsapp(brief)
-    use_simulator = simulate or payload.simulate
+    outbound = await send_whatsapp_message(payload.to_number, message_text)
 
-    try:
-        mode, raw = await send_whatsapp_message(
-            to_number=payload.phone_number,
-            message_text=message_text,
-            simulate=use_simulator,
-        )
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Meta WhatsApp API error ({exc.response.status_code}): {exc.response.text}",
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"WhatsApp network error: {exc}") from exc
-
-    return WhatsAppActionResponse(
-        mode=mode,
-        status="sent" if mode == "cloud_api" else "simulated",
-        to_number=payload.phone_number,
-        reply_text=message_text,
+    save_whatsapp_message(
+        direction="outbound",
+        phone=payload.to_number,
+        message=message_text,
         brief_id=brief.id,
-        raw_response=raw,
+        meta_payload=outbound["meta_payload"],
+        timestamp=outbound["timestamp"],
     )
+    return WhatsAppSendResponse(**outbound)
 
 
 @app.get("/api/whatsapp/webhook")
@@ -250,33 +245,28 @@ def whatsapp_webhook_verify(
     return PlainTextResponse(content=challenge)
 
 
-@app.post("/api/whatsapp/webhook", response_model=WhatsAppActionResponse)
-async def whatsapp_webhook_receive(
-    request: Request,
-    simulate: bool = Query(default=False, description="Force simulator mode for outbound reply."),
-) -> WhatsAppActionResponse:
-    """Handle incoming WhatsApp message (Meta Cloud API or frontend simulator) and reply with a brief."""
+@app.post("/api/whatsapp/webhook", response_model=WhatsAppWebhookResponse)
+async def whatsapp_webhook_receive(request: Request) -> WhatsAppWebhookResponse:
+    """Handle incoming Meta or simulator message, run research, log chat bubbles, and reply."""
     try:
         payload = await request.json()
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid JSON webhook payload.") from exc
 
-    sender, company_text, payload_simulate = extract_incoming_message(payload)
+    sender, company_name = extract_incoming_message(payload)
+    if not sender or not company_name:
+        return WhatsAppWebhookResponse(status="ignored")
 
-    if not sender or not company_text:
-        return WhatsAppActionResponse(
-            mode="simulator" if simulate else "cloud_api",
-            status="ignored",
-            to_number=sender,
-            reply_text="No incoming text message found in webhook payload.",
-            brief_id=None,
-            raw_response={"ignored": True},
-        )
+    inbound_record = save_whatsapp_message(
+        direction="inbound",
+        phone=sender,
+        message=company_name,
+        meta_payload=payload,
+    )
 
     try:
-        brief = await run_in_threadpool(run_company_research, company_text)
+        brief = await run_in_threadpool(run_company_research, company_name)
         saved_brief = save_brief(brief)
-        reply_text = format_brief_for_whatsapp(saved_brief)
     except LLMRateLimitError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -284,25 +274,27 @@ async def whatsapp_webhook_receive(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Research failed: {exc}") from exc
 
-    try:
-        mode, raw = await send_whatsapp_message(
-            to_number=sender,
-            message_text=reply_text,
-            simulate=simulate or payload_simulate,
-        )
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Meta WhatsApp API error ({exc.response.status_code}): {exc.response.text}",
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"WhatsApp network error: {exc}") from exc
+    reply_text = format_brief_for_whatsapp(saved_brief)
+    outbound = await send_whatsapp_message(sender, reply_text)
 
-    return WhatsAppActionResponse(
-        mode=mode,
-        status="replied" if mode == "cloud_api" else "simulated",
-        to_number=sender,
-        reply_text=reply_text,
+    save_whatsapp_message(
+        direction="outbound",
+        phone=sender,
+        message=reply_text,
         brief_id=saved_brief.id,
-        raw_response=raw,
+        meta_payload=outbound["meta_payload"],
+        timestamp=outbound["timestamp"],
     )
+
+    return WhatsAppWebhookResponse(
+        brief_id=saved_brief.id,
+        inbound=inbound_record,
+        outbound=outbound,
+        status="processed",
+    )
+
+
+@app.get("/api/whatsapp/messages", response_model=list[WhatsAppMessageRecord])
+def get_whatsapp_messages(limit: int = Query(default=200, ge=1, le=500)) -> list[WhatsAppMessageRecord]:
+    """Return all logged WhatsApp simulator chat messages in chronological order."""
+    return list_whatsapp_messages(limit=limit)

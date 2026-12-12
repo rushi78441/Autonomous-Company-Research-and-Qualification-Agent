@@ -7,7 +7,7 @@ Separates `CompanyBriefExtraction` (passed directly to LLM structured output) fr
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field, model_validator
 
 ConfidenceTag = Literal["Verified", "Inferred", "Not found"]
@@ -221,27 +221,36 @@ class BriefHistoryItem(BaseModel):
 class WhatsAppSendBody(BaseModel):
     """Request body for sending a saved brief summary to a WhatsApp number."""
 
-    phone_number: str = Field(..., min_length=6, max_length=30)
-    simulate: bool = Field(
-        default=False,
-        description="If true, return the exact Meta Cloud API payload without sending.",
-    )
+    to_number: str = Field(..., min_length=6, max_length=30)
 
 
-class WhatsAppSimulateRequest(BaseModel):
-    """Incoming message payload for the built-in WhatsApp webhook simulator."""
+class WhatsAppMessageRecord(BaseModel):
+    """Persisted inbound or outbound WhatsApp simulator chat bubble."""
 
-    from_number: str = Field(default="+919999999999")
-    message: str = Field(..., min_length=1, max_length=500)
-    simulate: bool = Field(default=True)
-
-
-class WhatsAppActionResponse(BaseModel):
-    """Response returned for WhatsApp send or webhook simulation."""
-
-    mode: Literal["cloud_api", "simulator"]
-    status: str
-    to_number: Optional[str] = None
-    reply_text: str
+    id: str
+    direction: Literal["inbound", "outbound"]
+    phone: str
+    message: str
     brief_id: Optional[str] = None
-    raw_response: Optional[dict] = None
+    meta_payload_json: Optional[str] = None
+    timestamp: str
+
+
+class WhatsAppSendResponse(BaseModel):
+    """Outbound WhatsApp simulator or webhook delivery response."""
+
+    direction: Literal["outbound"]
+    mode: Literal["simulator", "webhook"]
+    to: str
+    message: str
+    timestamp: str
+    meta_payload: dict[str, Any]
+
+
+class WhatsAppWebhookResponse(BaseModel):
+    """Response returned by the Meta-compatible incoming WhatsApp webhook."""
+
+    brief_id: Optional[str] = None
+    inbound: Optional[WhatsAppMessageRecord] = None
+    outbound: Optional[dict[str, Any]] = None
+    status: Optional[str] = None
