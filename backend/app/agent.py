@@ -84,6 +84,18 @@ def _normalize_target(company_input: str) -> str:
     return cleaned
 
 
+def _build_groq_llm(api_key: str) -> ChatGroq:
+    """Instantiate ChatGroq using GROQ_MODEL (defaulting to openai/gpt-oss-120b)."""
+    model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip() or "openai/gpt-oss-120b"
+    return ChatGroq(model=model_name, temperature=0, api_key=SecretStr(api_key))
+
+
+def _build_gemini_llm(api_key: str) -> ChatGoogleGenerativeAI:
+    """Instantiate ChatGoogleGenerativeAI using GEMINI_MODEL."""
+    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    return ChatGoogleGenerativeAI(model=model_name, temperature=0, google_api_key=api_key)
+
+
 def _get_llm() -> Any:
     """Instantiate free-tier Gemini or Groq chat model from environment variables."""
     provider = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
@@ -91,17 +103,9 @@ def _get_llm() -> Any:
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
 
     if groq_key and (provider == "groq" or not google_key):
-        return ChatGroq(
-            model="llama-3.3-70b-versatile",
-            temperature=0,
-            api_key=SecretStr(groq_key),
-        )
+        return _build_groq_llm(groq_key)
     if google_key:
-        return ChatGoogleGenerativeAI(
-            model="gemini-2.5-flash",
-            temperature=0,
-            google_api_key=google_key,
-        )
+        return _build_gemini_llm(google_key)
 
     raise RuntimeError(
         "No LLM API key configured. Set GOOGLE_API_KEY or GROQ_API_KEY in backend/.env."
@@ -114,17 +118,9 @@ def _get_fallback_llm(primary: Any) -> Any:
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
 
     if isinstance(primary, ChatGoogleGenerativeAI) and groq_key:
-        return ChatGroq(
-            model="llama-3.3-70b-versatile",
-            temperature=0,
-            api_key=SecretStr(groq_key),
-        )
+        return _build_groq_llm(groq_key)
     if isinstance(primary, ChatGroq) and google_key:
-        return ChatGoogleGenerativeAI(
-            model="gemini-2.5-flash",
-            temperature=0,
-            google_api_key=google_key,
-        )
+        return _build_gemini_llm(google_key)
     return None
 
 
