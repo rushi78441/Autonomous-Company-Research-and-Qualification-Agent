@@ -71,6 +71,7 @@ allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins or ["*"],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
