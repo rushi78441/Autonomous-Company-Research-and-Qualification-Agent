@@ -9,17 +9,19 @@ An end-to-end B2B/B2C sales intelligence and qualification agent built with **Fa
 > Drop your `.png` screenshots into `docs/screenshots/` using the filenames below (or update the paths).
 
 ### 1. System Overview & Brief Dashboard
-![Company Brief Dashboard]
-
+![Company Brief Dashboard](image-2.png)
+![](image-3.png)
 
 ### 2. Batch CSV & LangGraph Live Execution
-![Batch Research and Pipeline Progress](docs/screenshots/research-pipeline.png)
+![Batch Research and Pipeline Progress](image-4.png)
+![](image-5.png)
 
 ### 3. WhatsApp Webhook Simulator & Meta v21.0 Payload
-![WhatsApp Webhook Simulator](docs/screenshots/whatsapp-simulator.png)
+![WhatsApp Webhook Simulator](image-6.png)
 
 ### 4. LangSmith Agent Trace
-![LangSmith Trace](docs/screenshots/langsmith-trace.png)
+![LangSmith Trace](image-8.png)
+![](image-7.png)
 
 ---
 

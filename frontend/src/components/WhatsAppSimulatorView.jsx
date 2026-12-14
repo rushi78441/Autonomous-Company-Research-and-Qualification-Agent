@@ -68,7 +68,7 @@ export function WhatsAppSimulatorView({
   onOpenBriefById,
 }) {
   const [companyInput, setCompanyInput] = useState('');
-  const [fromNumber, setFromNumber] = useState('919876543210');
+  const [fromNumber, setFromNumber] = useState('919999999999');
   const [submitting, setSubmitting] = useState(false);
   const [pendingCompany, setPendingCompany] = useState('');
   const [error, setError] = useState('');
@@ -103,7 +103,7 @@ export function WhatsAppSimulatorView({
     setCompanyInput('');
 
     try {
-      await onTriggerLookup(fromNumber.trim() || '919876543210', cleaned);
+      await onTriggerLookup(fromNumber.trim() || '919999999999', cleaned);
     } catch (err) {
       setError(err.message || 'Webhook lookup failed.');
     } finally {
