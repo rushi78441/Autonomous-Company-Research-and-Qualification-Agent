@@ -122,7 +122,7 @@ export function WhatsAppSimulatorView({
               FO
             </div>
             <div>
-              <h1 className="text-sm font-semibold leading-tight">FuelON Research Bot</h1>
+              <h1 className="text-sm font-semibold leading-tight">Autonomous Company Research & Qualification Agent</h1>
               <p className="text-xs text-[#DCF8C6]">
                 {submitting ? 'Researching...' : 'Online · Meta v21.0 Webhook Simulator'}
               </p>

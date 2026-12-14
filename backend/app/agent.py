@@ -1,4 +1,4 @@
-"""5-node LangGraph research & qualification agent for FuelON Bharat.
+"""5-node LangGraph research & qualification agent.
 
 Workflow:
     plan_queries -> web_search -> extract_and_classify -> verify_and_guard
@@ -57,11 +57,11 @@ class AgentState(TypedDict):
     final_brief: Optional[CompanyBrief]
 
 
-EXTRACT_SYSTEM_PROMPT = """You are a B2B sales research analyst for FuelON Bharat, a B2B digital fuel credit startup.
+EXTRACT_SYSTEM_PROMPT = """You are a B2B sales research analyst.
 Extract a structured company classification and profile strictly from the provided live web search snippets.
 
 STRICT RULES:
-1. Classify `classification.business_model` strictly as "B2B", "B2C", "Both", or "Unknown" (use "Unknown" when evidence is missing—never "Not found" for `business_model`). Using explicit pricing, product page, or client-type evidence.
+1. Classify `classification.business_model` strictly as "B2B", "B2C", "Both", or "Unknown" (use "Unknown" when evidence is missing—never "Not found" for `business_model`), using explicit pricing, product page, or client-type evidence.
 2. Tag every fact with `confidence`:
    - "Verified": explicitly stated in a retrieved snippet.
    - "Inferred": logically deduced from retrieved snippets (still attach the supporting `source_url`).
@@ -70,10 +70,10 @@ STRICT RULES:
 4. NEVER invent contacts, decision-makers, employee counts, funding figures, or URLs. Return an empty `decision_makers` list if no decision-maker is publicly named in the snippets.
 5. Include 2 to 3 competitors if present in the snippets; otherwise return only what is supported."""
 
-MEETING_PREP_SYSTEM_PROMPT = """You are a senior B2B sales strategist at FuelON Bharat (a digital fuel credit & fleet expense platform for businesses in India).
+MEETING_PREP_SYSTEM_PROMPT = """You are a senior B2B sales strategist preparing a sales representative for an upcoming discovery call.
 Given the verified company profile and B2B/B2C classification below, produce tailored meeting preparation:
-1. Exactly 3 discovery questions specific to the prospect's business model, fleet/operations footprint, and fuel credit workflow.
-2. Exactly 2 likely sales objections tailored to their business model, each paired with a practical, concise suggested response."""
+1. Exactly 3 discovery questions specific to the prospect's business model, revenue/pricing motion, operational scale, and buying workflow.
+2. Exactly 2 likely sales objections tailored to their business model and market stage, each paired with a practical, concise suggested response."""
 
 
 def _normalize_target(company_input: str) -> str:
@@ -85,10 +85,10 @@ def _normalize_target(company_input: str) -> str:
     return cleaned
 
 
-def _build_groq_llm(api_key: str) -> ChatGroq:
-    """Instantiate ChatGroq using GROQ_MODEL (defaulting to openai/gpt-oss-120b)."""
-    model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip() or "openai/gpt-oss-120b"
-    return ChatGroq(model=model_name, temperature=0, api_key=SecretStr(api_key))
+def _build_groq_llm(api_key: str, model_name: Optional[str] = None) -> ChatGroq:
+    """Instantiate ChatGroq using model_name or GROQ_MODEL (default openai/gpt-oss-120b)."""
+    resolved = (model_name or os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")).strip() or "openai/gpt-oss-120b"
+    return ChatGroq(model=resolved, temperature=0, api_key=SecretStr(api_key))
 
 
 def _build_gemini_llm(api_key: str) -> ChatGoogleGenerativeAI:
@@ -114,14 +114,18 @@ def _get_llm() -> Any:
 
 
 def _get_fallback_llm(primary: Any) -> Any:
-    """Return an alternate configured LLM provider if both Gemini and Groq keys exist."""
+    """Return an alternate configured LLM provider or secondary Groq model on rate limit."""
     google_key = os.getenv("GOOGLE_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
 
     if isinstance(primary, ChatGoogleGenerativeAI) and groq_key:
         return _build_groq_llm(groq_key)
-    if isinstance(primary, ChatGroq) and google_key:
-        return _build_gemini_llm(google_key)
+    if isinstance(primary, ChatGroq):
+        if google_key:
+            return _build_gemini_llm(google_key)
+        fallback_groq = os.getenv("GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b").strip()
+        if groq_key and fallback_groq and getattr(primary, "model_name", "") != fallback_groq:
+            return _build_groq_llm(groq_key, model_name=fallback_groq)
     return None
 
 
@@ -140,29 +144,36 @@ def _is_tool_schema_error(exc: Exception) -> bool:
     return "tool_use_failed" in msg or "did not match schema" in msg
 
 
+def _invoke_on_model(model: Any, schema: type[T], messages: list[Any]) -> T:
+    """Invoke structured output on one LLM, falling back to json_mode on tool_use_failed."""
+    try:
+        return model.with_structured_output(schema).invoke(messages)
+    except Exception as exc:
+        if not _is_tool_schema_error(exc):
+            raise
+        logger.warning("LLM tool-call schema validation failed (%s); retrying in json_mode.", exc)
+        json_messages = [
+            SystemMessage(
+                content=(
+                    "Respond strictly with valid JSON matching this JSON schema:\n"
+                    f"{json.dumps(schema.model_json_schema())}"
+                )
+            ),
+            *messages,
+        ]
+        try:
+            return model.with_structured_output(schema, method="json_mode").invoke(json_messages)
+        except TypeError:
+            # Providers like ChatGoogleGenerativeAI do not accept method="json_mode".
+            return model.with_structured_output(schema).invoke(json_messages)
+
+
 def _invoke_structured_with_retry(schema: type[T], messages: list[Any]) -> T:
     """Invoke structured LLM output with tool-schema fallback and rate-limit retry."""
     primary = _get_llm()
     try:
-        return primary.with_structured_output(schema).invoke(messages)
+        return _invoke_on_model(primary, schema, messages)
     except Exception as exc:
-        if _is_tool_schema_error(exc):
-            logger.warning("Primary LLM tool-call schema validation failed (%s); retrying in json_mode.", exc)
-            json_messages = [
-                SystemMessage(
-                    content=(
-                        "Respond strictly with valid JSON matching this JSON schema:\n"
-                        f"{json.dumps(schema.model_json_schema())}"
-                    )
-                ),
-                *messages,
-            ]
-            try:
-                return primary.with_structured_output(schema, method="json_mode").invoke(json_messages)
-            except TypeError:
-                # Providers like ChatGoogleGenerativeAI do not accept method="json_mode".
-                return primary.with_structured_output(schema).invoke(json_messages)
-
         if not _is_rate_limit_or_timeout(exc):
             raise
         logger.warning("Primary LLM hit rate limit or timeout (%s); retrying.", exc)
@@ -170,13 +181,13 @@ def _invoke_structured_with_retry(schema: type[T], messages: list[Any]) -> T:
         fallback = _get_fallback_llm(primary)
         if fallback is not None:
             try:
-                return fallback.with_structured_output(schema).invoke(messages)
+                return _invoke_on_model(fallback, schema, messages)
             except Exception as fb_exc:
                 logger.warning("Fallback LLM failed (%s).", fb_exc)
 
         time.sleep(1.5)
         try:
-            return primary.with_structured_output(schema).invoke(messages)
+            return _invoke_on_model(primary, schema, messages)
         except Exception as retry_exc:
             if _is_rate_limit_or_timeout(retry_exc):
                 raise LLMRateLimitError(
@@ -309,8 +320,8 @@ def extract_and_classify(state: AgentState) -> dict[str, Any]:
     formatted_sources = "\n\n".join(
         f"[{idx + 1}] Title: {src.get('title') or 'Untitled'}\n"
         f"URL: {src.get('url', '')}\n"
-        f"Content: {src.get('content', '')}"
-        for idx, src in enumerate(sources[:15])
+        f"Content: {src.get('content', '')[:550]}"
+        for idx, src in enumerate(sources[:12])
     )
 
     extracted: ExtractedProfile = _invoke_structured_with_retry(
@@ -389,12 +400,22 @@ def verify_and_guard(state: AgentState) -> dict[str, Any]:
             guarded_contacts.append(dm)
 
     classification_conf = profile.classification.confidence
-    if classification_conf == "Verified" and not any(ev.source_url for ev in guarded_evidence):
+    if profile.classification.business_model == "Unknown" and not guarded_evidence:
+        classification_conf = "Not found"
+    elif classification_conf == "Verified" and not any(ev.source_url for ev in guarded_evidence):
         classification_conf = "Inferred"
+
+    raw_input_url = state["company_input"].strip()
+    candidate_website = (profile.website_url or "").strip()
+    guarded_website = (
+        candidate_website
+        if candidate_website and (candidate_website in valid_urls or candidate_website == raw_input_url)
+        else None
+    )
 
     guarded_profile = ExtractedProfile(
         company_name=profile.company_name,
-        website_url=profile.website_url if (not profile.website_url or profile.website_url in valid_urls or profile.website_url.startswith(("http://", "https://"))) else None,
+        website_url=guarded_website,
         classification=ClassificationInfo(
             business_model=profile.classification.business_model,
             confidence=classification_conf,

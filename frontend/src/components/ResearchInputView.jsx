@@ -15,9 +15,14 @@ import {
 import { BusinessModelBadge } from './ConfidenceBadge';
 
 const QUICK_TEST_COMPANIES = [
-  'FuelON Bharat',
+  'Google',
+  'Microsoft',
+  'Apple',
+  'Facebook',
+  'Tesla',
   'Razorpay',
-  'Zorblax Fake Corp',
+  'Zomato',
+  'Amazon'
 ];
 
 const PIPELINE_STEPS = [
@@ -30,11 +35,10 @@ const PIPELINE_STEPS = [
 
 const SAMPLE_CSV_CONTENT = [
   'company',
-  'FuelON Bharat',
   'Razorpay',
   'Porter',
   'Zomato',
-  'Zorblax Fake Corp',
+  'hflkshfkdsb',
 ].join('\n');
 
 function ResearchProgressIndicator() {
@@ -191,7 +195,7 @@ export function ResearchInputView({
             Company Research & Qualification
           </h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Live web intelligence with B2B/B2C evidence, URL-verified citations, and FuelON Bharat meeting prep.
+            Live web intelligence with B2B/B2C evidence, URL-verified citations, and Meeting Prep (discovery questions & objection handling) for your sales outreach.
           </p>
         </div>
       </div>

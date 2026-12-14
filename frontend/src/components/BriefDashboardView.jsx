@@ -512,7 +512,7 @@ export function BriefDashboardView({
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-[#2563EB]" aria-hidden="true" />
           <h2 className="text-base font-semibold text-[#0F172A]">
-            Tailored Meeting Prep (FuelON Bharat Pitch)
+            Tailored Meeting Prep (Sales Pitch)
           </h2>
         </div>
 

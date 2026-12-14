@@ -1,4 +1,4 @@
-"""Strict Pydantic data contracts for the FuelON Bharat Research & Qualification Agent.
+"""Strict Pydantic data contracts for the Company Research & Qualification Agent.
 
 Separates `CompanyBriefExtraction` (passed directly to LLM structured output) from
 `CompanyBrief` (the persisted master record enriched with `id`, `company_input`,
@@ -142,14 +142,14 @@ class DiscoveryQuestion(BaseModel):
     """Business-model-specific discovery question for the sales meeting."""
 
     question: str = Field(..., description="Tailored discovery question for the prospect.")
-    rationale: str = Field(..., description="Why this question matters for FuelON Bharat's pitch.")
+    rationale: str = Field(..., description="Why this question matters for the pitch.")
 
 
 class SalesObjection(BaseModel):
     """Likely prospect objection paired with a suggested response."""
 
     objection: str = Field(..., description="Likely sales objection based on their business model.")
-    suggested_response: str = Field(..., description="Practical response tailored to FuelON Bharat.")
+    suggested_response: str = Field(..., description="Practical response tailored to the company.")
 
 
 class MeetingPrep(BaseModel):

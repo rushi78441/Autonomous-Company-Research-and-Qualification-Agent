@@ -59,7 +59,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="FuelON Bharat Research Agent API",
+    title="Company Research Agent API",
     version="0.1.0",
     description="Autonomous Company Research & Qualification Agent API.",
     lifespan=lifespan,
@@ -82,7 +82,7 @@ app.add_middleware(
 @app.get("/health")
 def health_check() -> dict[str, str]:
     """Liveness check endpoint."""
-    return {"status": "ok", "service": "fuelon-bharat-research-agent"}
+    return {"status": "ok", "service": "research-agent"}
 
 
 @app.post("/api/research", response_model=CompanyBrief)

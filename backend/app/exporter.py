@@ -165,7 +165,7 @@ def export_brief_pdf(brief: CompanyBrief) -> bytes:
             write_link(source_url, f"Source: {source_url}")
 
     pdf.set_font("Helvetica", "B", 16)
-    write_line(f"FuelON Bharat Sales Brief: {brief.company_name}")
+    write_line(f"Sales Brief: {brief.company_name}")
     pdf.set_font("Helvetica", "", 9)
     write_line(f"Input: {brief.company_input} | Generated: {brief.created_at}")
     if brief.website_url:
