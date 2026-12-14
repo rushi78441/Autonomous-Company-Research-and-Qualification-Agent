@@ -57,7 +57,7 @@ export function Sidebar({
             <Building2 className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
-            <p className="text-sm font-semibold leading-tight text-[#0F172A]">Research & Qualification Agent</p>
+            <p className="text-sm font-semibold leading-tight text-[#0F172A]">Autonomous Agent</p>
             <p className="text-[11px] text-[#64748B]">Sales Research Agent</p>
           </div>
         </div>
