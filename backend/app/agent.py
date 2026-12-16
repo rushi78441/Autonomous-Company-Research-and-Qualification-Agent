@@ -83,8 +83,9 @@ STRICT RULES:
    - "Inferred": logically deduced from retrieved snippets (still attach the supporting `source_url`).
    - "Not found": missing from the retrieved snippets (set `value` to "Not found" and `source_url` to null).
 3. Attach a verbatim `source_url` from the Search Sources below to every Verified or Inferred claim.
-4. NEVER invent contacts, decision-makers, employee counts, funding figures, or URLs. Return an empty `decision_makers` list if no decision-maker is publicly named in the snippets.
-5. Include 2 to 3 competitors if present in the snippets; otherwise return only what is supported."""
+4. NEVER invent contacts, decision-makers, employee counts, funding figures, turnover figures, or URLs. Return an empty `decision_makers` list if no decision-maker is publicly named in the snippets.
+5. Include 2 to 3 competitors if present in the snippets; otherwise return only what is supported.
+6. Extract `profile.turnover` strictly from snippets (with `source_url` and `confidence`), normalize numeric value into `profile.turnover_inr_crore` (in INR Crores, e.g., 120.0 for Rs 120 Cr or 0.5 for Rs 50 Lakh; null if unavailable), and leave `profile.client_probability` as "Unknown"."""
 
 MEETING_PREP_SYSTEM_PROMPT = """You are a senior B2B sales strategist preparing a sales representative for an upcoming discovery call.
 Given the verified company profile and B2B/B2C classification below, produce tailored meeting preparation:
@@ -280,7 +281,7 @@ def web_search(state: AgentState) -> dict[str, Any]:
         return {"raw_sources": existing_sources, "valid_urls": valid_urls}
 
     ordered_results: list[list[dict[str, str]]] = [[] for _ in queries]
-    with ThreadPoolExecutor(max_workers=min(4, len(queries))) as executor:
+    with ThreadPoolExecutor(max_workers=min(5, len(queries))) as executor:
         future_to_idx = {
             executor.submit(_search_single_query, query, 3): idx
             for idx, query in enumerate(queries)
@@ -340,8 +341,8 @@ def extract_and_classify(state: AgentState) -> dict[str, Any]:
     formatted_sources = "\n\n".join(
         f"[{idx + 1}] Title: {src.get('title') or 'Untitled'}\n"
         f"URL: {src.get('url', '')}\n"
-        f"Content: {src.get('content', '')[:550]}"
-        for idx, src in enumerate(sources[:12])
+        f"Content: {src.get('content', '')[:480]}"
+        for idx, src in enumerate(sources[:15])
     )
 
     extracted: ExtractedProfile = _invoke_structured_with_retry(
@@ -454,9 +455,9 @@ def verify_and_guard(state: AgentState) -> dict[str, Any]:
             recent_news=guarded_news,
             competitors=guarded_competitors,
             decision_makers=guarded_contacts,
-            turnover=_audit_fact(profile.profile.turnover, valid_urls),
-            turnover_inr_crore=profile.profile.turnover_inr_crore,
-            client_probability=client_probability
+            turnover=guarded_turnover,
+            turnover_inr_crore=guarded_turnover_cr,
+            client_probability=client_probability,
         ),
     )
 
@@ -515,6 +516,7 @@ def generate_meeting_prep(state: AgentState) -> dict[str, Any]:
                     f"Summary: {profile.profile.summary.value}\n"
                     f"Size: {profile.profile.size.value}\n"
                     f"Locations: {profile.profile.locations.value}\n"
+                    f"Annual Turnover: {profile.profile.turnover.value} (Client Probability: {profile.profile.client_probability})\n"
                     f"Competitors: {', '.join(c.name for c in profile.profile.competitors) or 'Not found'}\n\n"
                     "Generate 3 tailored discovery questions and 2 likely objections with suggested responses."
                 )

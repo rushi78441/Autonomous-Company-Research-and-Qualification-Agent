@@ -138,7 +138,10 @@ class CompanyProfile(BaseModel):
         description="Publicly listed decision-makers/contacts; empty list if none found.",
     )
 
-    turnover: CitedFact = Field(..., description="Annual revenue or turnover if stated, else Not found.")
+    turnover: CitedFact = Field(
+        default_factory=lambda: CitedFact(value="Not found", source_url=None, confidence="Not found"),
+        description="Annual revenue or turnover if stated, else Not found.",
+    )
     turnover_inr_crore: Optional[float] = Field(
         default=None,
         description="Numeric annual turnover normalized to INR Crores, or null if Not found.",
@@ -197,7 +200,7 @@ class CompanyBrief(CompanyBriefExtraction):
     company_input: str = Field(..., description="Original company name or URL submitted by the user.")
     sources: list[Citation] = Field(default_factory=list)
     created_at: str = ""
-    turnover_qualification: ClientProbability
+    turnover_qualification: ClientProbability = "Unknown"
 
 
 

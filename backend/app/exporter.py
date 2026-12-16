@@ -50,8 +50,18 @@ def export_brief_csv(brief: CompanyBrief) -> bytes:
         ("Summary", brief.profile.summary),
         ("Company Size", brief.profile.size),
         ("Locations", brief.profile.locations),
+        ("Annual Turnover", brief.profile.turnover),
     ]:
         writer.writerow(["Profile", label, fact.value, fact.confidence, fact.source_url or ""])
+    writer.writerow(
+        [
+            "Profile",
+            "Client Probability",
+            brief.profile.client_probability,
+            brief.profile.turnover.confidence,
+            brief.profile.turnover.source_url or "",
+        ]
+    )
 
     for idx, news in enumerate(brief.profile.recent_news, start=1):
         writer.writerow(["Profile", f"Recent News {idx}", news.value, news.confidence, news.source_url or ""])
@@ -193,6 +203,11 @@ def export_brief_pdf(brief: CompanyBrief) -> bytes:
     write_cited_line(
         f"Locations [{brief.profile.locations.confidence}]: {brief.profile.locations.value}",
         brief.profile.locations.source_url,
+    )
+    write_cited_line(
+        f"Annual Turnover [{brief.profile.turnover.confidence}]: {brief.profile.turnover.value} "
+        f"(Client Probability: {brief.profile.client_probability})",
+        brief.profile.turnover.source_url,
     )
     if brief.profile.recent_news:
         write_line("Recent News:")

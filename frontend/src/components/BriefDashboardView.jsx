@@ -57,6 +57,7 @@ function computeCitationStats(brief) {
     brief.profile?.summary?.confidence,
     brief.profile?.size?.confidence,
     brief.profile?.locations?.confidence,
+    brief.profile?.turnover?.confidence,
     ...(brief.profile?.recent_news || []).map((item) => item.confidence),
     ...(brief.profile?.competitors || []).map((item) => item.confidence),
     ...(brief.profile?.decision_makers || []).map((item) => item.confidence),
@@ -72,6 +73,13 @@ function computeCitationStats(brief) {
     { verified: 0, inferred: 0, notFound: 0 }
   );
 }
+
+const PROBABILITY_STYLES = {
+  High: 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]',
+  Medium: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
+  Low: 'bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]',
+  Unknown: 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]',
+};
 
 function ProfileFieldRow({ label, fact }) {
   return (
@@ -403,6 +411,35 @@ export function BriefDashboardView({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <ProfileFieldRow label="Company Size" fact={profile.size} />
               <ProfileFieldRow label="Locations" fact={profile.locations} />
+            </div>
+
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+                  Annual Turnover & Client Probability
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                      PROBABILITY_STYLES[profile.client_probability || 'Unknown'] ||
+                      PROBABILITY_STYLES.Unknown
+                    }`}
+                  >
+                    Probability: {profile.client_probability || 'Unknown'}
+                  </span>
+                  <ConfidenceBadge confidence={profile.turnover?.confidence || 'Not found'} />
+                  <SourceLink url={profile.turnover?.source_url} />
+                </div>
+              </div>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#0F172A]">
+                {profile.turnover?.value || 'Not found'}
+                {profile.turnover_inr_crore !== null &&
+                  profile.turnover_inr_crore !== undefined && (
+                    <span className="ml-2 text-xs text-[#64748B]">
+                      ({profile.turnover_inr_crore} Cr INR)
+                    </span>
+                  )}
+              </p>
             </div>
 
             <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
