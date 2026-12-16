@@ -85,7 +85,8 @@ STRICT RULES:
 3. Attach a verbatim `source_url` from the Search Sources below to every Verified or Inferred claim.
 4. NEVER invent contacts, decision-makers, employee counts, funding figures, turnover figures, or URLs. Return an empty `decision_makers` list if no decision-maker is publicly named in the snippets.
 5. Include 2 to 3 competitors if present in the snippets; otherwise return only what is supported.
-6. Extract `profile.turnover` strictly from snippets (with `source_url` and `confidence`), normalize numeric value into `profile.turnover_inr_crore` (in INR Crores, e.g., 120.0 for Rs 120 Cr or 0.5 for Rs 50 Lakh; null if unavailable), and leave `profile.client_probability` as "Unknown"."""
+6. Extract `profile.turnover` strictly from snippets (with `source_url` and `confidence`), normalize numeric value into `profile.turnover_inr_crore` (in INR Crores, e.g., 120.0 for Rs 120 Cr or 0.5 for Rs 50 Lakh; null if unavailable), and leave `profile.client_probability` as "Unknown".
+7. If turnover is a range like ₹50 Cr to ₹100 Cr, set turnover_inr_crore to the midpoint (e.g., 75.0)."""
 
 MEETING_PREP_SYSTEM_PROMPT = """You are a senior B2B sales strategist preparing a sales representative for an upcoming discovery call.
 Given the verified company profile and B2B/B2C classification below, produce tailored meeting preparation:
