@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 
 ConfidenceTag = Literal["Verified", "Inferred", "Not found"]
 BusinessModelType = Literal["B2B", "B2C", "Both", "Unknown", "Not found"]
+ClientProbability = Literal["Low", "Medium", "High", "Unknown"]
 
 _NOT_FOUND_VALUES = {"", "not found", "n/a", "na", "none", "unknown"}
 
@@ -137,6 +138,15 @@ class CompanyProfile(BaseModel):
         description="Publicly listed decision-makers/contacts; empty list if none found.",
     )
 
+    turnover: CitedFact = Field(..., description="Annual revenue or turnover if stated, else Not found.")
+    turnover_inr_crore: Optional[float] = Field(
+        default=None,
+        description="Numeric annual turnover normalized to INR Crores, or null if Not found.",
+    )
+    client_probability: ClientProbability = Field(
+        default="Unknown",
+        description="Computed deterministically from turnover threshold.",
+    )
 
 class DiscoveryQuestion(BaseModel):
     """Business-model-specific discovery question for the sales meeting."""
@@ -187,6 +197,8 @@ class CompanyBrief(CompanyBriefExtraction):
     company_input: str = Field(..., description="Original company name or URL submitted by the user.")
     sources: list[Citation] = Field(default_factory=list)
     created_at: str = ""
+    turnover_qualification: ClientProbability
+
 
 
 class ResearchRequest(BaseModel):

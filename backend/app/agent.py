@@ -41,6 +41,22 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
+LOW_TURNOVER_MAX_CR = 5.0
+HIGH_TURNOVER_MIN_CR = 50.0
+
+def _classify_client_probability(
+    turnover_fact: CitedFact,
+    turnover_cr: Optional[float],
+) -> Literal["High", "Medium", "Low", "Unknown"]:
+    # Anti-hallucination guard: never score without a grounded snippet & numeric value
+    if turnover_fact.confidence == "Not found" or turnover_cr is None:
+        return "Unknown"
+    if turnover_cr < LOW_TURNOVER_MAX_CR:
+        return "Low"
+    if turnover_cr <= HIGH_TURNOVER_MIN_CR:
+        return "Medium"
+    return "High"
+
 class LLMRateLimitError(RuntimeError):
     """Raised when free-tier LLM rate limits or timeouts persist after retry."""
 
@@ -245,10 +261,11 @@ def plan_queries(state: AgentState) -> dict[str, Any]:
     """Node 1 (Pure Python): Build 4 deterministic queries covering all brief sections."""
     target = _normalize_target(state["company_input"])
     queries = [
-        f"{target} pricing products customers B2B B2C",
+        f"{target} Official Website Pricing products customers B2B B2C",
         f"{target} company overview headquarters employee count recent news",
         f"{target} top competitors alternatives",
         f"{target} founders CEO leadership team",
+        f"{target} annual revenue turnover financial results (site:tofler.in OR site:tracxn.com OR site:screener.in OR site:entrackr.com)"
     ]
     return {"search_queries": queries}
 
@@ -305,6 +322,9 @@ def _empty_extracted_profile(company_input: str) -> ExtractedProfile:
             recent_news=[],
             competitors=[],
             decision_makers=[],
+            turnover=not_found,
+            turnover_inr_crore=None,
+            client_probability="Unknown"
         ),
     )
 
@@ -375,6 +395,11 @@ def verify_and_guard(state: AgentState) -> dict[str, Any]:
 
     guarded_evidence = [_audit_fact(ev, valid_urls) for ev in profile.classification.evidence]
     guarded_news = [_audit_fact(item, valid_urls) for item in profile.profile.recent_news]
+    guarded_turnover = _audit_fact(profile.profile.turnover, valid_urls)
+    guarded_turnover_cr = (
+        None if guarded_turnover.confidence == "Not found" else profile.profile.turnover_inr_crore
+    )
+    client_probability = _classify_client_probability(guarded_turnover, guarded_turnover_cr)
 
     guarded_competitors: list[CompetitorInfo] = []
     for comp in profile.profile.competitors[:3]:
@@ -429,6 +454,9 @@ def verify_and_guard(state: AgentState) -> dict[str, Any]:
             recent_news=guarded_news,
             competitors=guarded_competitors,
             decision_makers=guarded_contacts,
+            turnover=_audit_fact(profile.profile.turnover, valid_urls),
+            turnover_inr_crore=profile.profile.turnover_inr_crore,
+            client_probability=client_probability
         ),
     )
 
@@ -506,6 +534,7 @@ def generate_meeting_prep(state: AgentState) -> dict[str, Any]:
         ),
         sources=sources,
         created_at=datetime.now(timezone.utc).isoformat(),
+        turnover_qualification=_classify_client_probability(profile.profile.turnover, profile.profile.turnover_inr_crore)
     )
     return {"final_brief": final_brief}
 
