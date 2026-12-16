@@ -116,7 +116,7 @@ def extract_incoming_message(payload: dict[str, Any]) -> tuple[Optional[str], Op
     except (IndexError, KeyError, TypeError, AttributeError):
         pass
 
-    # 2. Simple simulator payload fallback: {"from": "919876543210", "company_name": "Razorpay"}
+    # 2. Simple simulator payload fallback: {"from": "919999999999", "company_name": "Razorpay"}
     sender = str(payload.get("from") or payload.get("from_number") or "").strip() or None
     company = (
         str(

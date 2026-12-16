@@ -99,7 +99,7 @@ export function BriefDashboardView({
 }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [phoneInput, setPhoneInput] = useState('919876543210');
+  const [phoneInput, setPhoneInput] = useState('919999999999');
   const [copiedQuestionIdx, setCopiedQuestionIdx] = useState(null);
   const [copiedBrief, setCopiedBrief] = useState(false);
   const exportMenuRef = useRef(null);
@@ -148,7 +148,7 @@ export function BriefDashboardView({
   }
 
   async function handleSimulatorSend() {
-    const target = phoneInput.trim() || '919876543210';
+    const target = phoneInput.trim() || '919999999999';
     if (sendingWhatsApp) {
       return;
     }
@@ -208,7 +208,7 @@ export function BriefDashboardView({
                 type="text"
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
-                placeholder="919876543210"
+                placeholder="919999999999"
                 className="w-36 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-8 pr-2.5 font-mono text-xs text-[#0F172A] placeholder-[#94A3B8] outline-none transition focus:border-[#075E54] focus:bg-white"
               />
             </div>
