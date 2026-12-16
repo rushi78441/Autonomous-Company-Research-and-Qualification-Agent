@@ -267,7 +267,7 @@ def plan_queries(state: AgentState) -> dict[str, Any]:
         f"{target} company overview headquarters employee count recent news",
         f"{target} top competitors alternatives",
         f"{target} founders CEO leadership team",
-        f"{target} annual revenue turnover financial results (site:tofler.in OR site:tracxn.com OR site:screener.in OR site:entrackr.com)"
+        f"{target} annual revenue turnover financial results crore million"
     ]
     return {"search_queries": queries}
 
