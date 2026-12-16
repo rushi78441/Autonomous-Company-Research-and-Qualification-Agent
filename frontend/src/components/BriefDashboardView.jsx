@@ -23,10 +23,23 @@ function formatBriefForWhatsAppText(brief) {
   const topEvidence =
     brief.classification?.evidence?.[0]?.value || brief.classification?.rationale || '';
   const overview = (brief.profile?.summary?.value || 'Not found').split('\n')[0].trim();
+  const turnover = brief.profile?.turnover;
+  const turnoverText = turnover?.value
+    ? `${turnover.value} (${turnover.confidence || 'Not found'})`
+    : 'Not found';
+  const turnoverCr =
+    brief.profile?.turnover_inr_crore !== null &&
+    brief.profile?.turnover_inr_crore !== undefined
+      ? ` · ~${brief.profile.turnover_inr_crore} Cr INR`
+      : '';
+  const probability =
+    brief.profile?.client_probability || brief.turnover_qualification || 'Unknown';
 
   const lines = [
     `*${brief.company_name}*`,
     `• *Model:* ${brief.classification?.business_model || 'Unknown'} (${brief.classification?.confidence || 'Not found'})${topEvidence ? ` — ${topEvidence}` : ''}`,
+    `• *Revenue / Turnover:* ${turnoverText}${turnoverCr}`,
+    `• *Client Probability:* *${probability}*`,
     `• *Overview:* ${overview}`,
   ];
 

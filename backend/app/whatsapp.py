@@ -22,10 +22,17 @@ def format_brief_for_whatsapp(brief: CompanyBrief) -> str:
         else brief.classification.rationale
     )
     overview = brief.profile.summary.value.splitlines()[0].strip()
+    turnover = brief.profile.turnover
+    turnover_line = f"{turnover.value} ({turnover.confidence})"
+    if brief.profile.turnover_inr_crore is not None:
+        turnover_line += f" · ~{brief.profile.turnover_inr_crore:g} Cr INR"
+    probability = brief.profile.client_probability or brief.turnover_qualification or "Unknown"
 
     lines = [
         f"*{brief.company_name}*",
         f"• *Model:* {brief.classification.business_model} ({brief.classification.confidence}) — {top_evidence}",
+        f"• *Revenue / Turnover:* {turnover_line}",
+        f"• *Client Probability:* *{probability}*",
         f"• *Overview:* {overview}",
     ]
 
